@@ -1,37 +1,60 @@
 services:
-  lpdb:
+  db01:
     image: mariadb:10.11
-    ports:
-      - "3306:3306"
     volumes:
-      - 
+      - lpdbdata:/var/lib/mysql
     environment:
-      - MYSQL_ROOT_PASSWORD= ${MYSQL_ROOT_PASSWORD}
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
+      - MYSQL_DATABASE=leads
+      - MYSQL_USER=contact_form
+      - MYSQL_PASSWORD=${APP_DB_PASS}
+    restart: unless-stopped
 
-  lpcache01:
+  mc01:
     image: memcached
-    ports:
-      - "11211:11211"
+    restart: unless-stopped
 
-  lpmq01:
+  rmq01:
     image: rabbitmq
-    ports:
-      - "15672:15672"
+    volumes:
+      - rmqdata:/var/lib/rabbitmq
     environment:
-      - RABBITMQ_DEFAULT_USER=admin
-      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_ADMIN_PASSWORD}
+      - RABBITMQ_DEFAULT_USER=queue_form
+      - RABBITMQ_DEFAULT_PASS=${APP_MQ_PASS}
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "127.0.0.1:8025:8025"       # My UI only for me
+    restart: unless-stopped
 
   lpapp:
-    image: IMAGE_NAME
-    ports:
-      - "8080:8080"
-    volumes: 
-      - 
+    build: ./app
+    environment:
+      - DB_HOST=db01
+      - MQ_HOST=rmq01
+      - MC_HOST=mc01
+      - SMTP_HOST=mailpit
+      - SMTP_PORT=1025
+      - APP_DB_PASS=${APP_DB_PASS}
+      - APP_MQ_PASS=${APP_MQ_PASS}
+      - LEAD_NOTIFY_TO=${LEAD_NOTIFY_TO}
+    depends_on:
+      - db01
+      - rmq01
+      - mc01
+      - mailpit
+    restart: unless-stopped
 
   lpweb:
-    image: IMAGE_NAME
+    build: ./web        # Nginx + My reverse-proxy config
     ports:
       - "80:80"
+    depends_on:
+      - lpapp
+    restart: unless-stopped
+
 volumes:
-  lpdbdata: {}
-  lpappdata: {}
+  lpdbdata:
+  rmqdata:
